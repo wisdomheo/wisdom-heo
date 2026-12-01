@@ -165,3 +165,14 @@ footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 
   .case-item { flex-direction: column; align-items: stretch; }
   .bubble { max-width: 100%; }
 }
+
+/* 💡 예시 질문 */
+.hints { background: #fffdf3; border-color: #efe3b5; }
+.hint-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.hint-nav { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.hint-nav span { text-align: center; flex: 1; }
+.hint-list { list-style: none; margin: 4px 0 12px; padding: 0; display: grid; gap: 8px; }
+.hint-list li { display: flex; gap: 8px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; line-height: 1.55; }
+.hint-list li span { flex: 1; }
+.hint-list.model li { border-color: var(--brand); background: var(--brand-soft); }
+.hint-list .use { flex: none; min-height: 0; padding: 4px 10px; }
