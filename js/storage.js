@@ -12,7 +12,8 @@ const DEFAULT_SETTINGS = {
   model: 'gemini-3.8-flash',
   rate: 1.0,                   // 보호자 말하기 속도
   captions: true,              // 보호자 말 자막
-  autoSend: false              // 말이 끝나면 확인 없이 바로 보내기
+  autoSend: false,             // 말이 끝나면 확인 없이 바로 보내기
+  hints: true                  // AI 대화 중 예시 질문 보기
 };
 const MAX_RECORDS = 100;
 

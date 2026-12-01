@@ -195,6 +195,12 @@ function aiSend(said) {
   s.transcript.push({ who: 'me', text: said });
   requestParentReply();
 }
+function hintMove(d) {
+  const s = app.session; if (!s) return;
+  const mine = s.transcript.filter(t => t.who === 'me').length;
+  s.hintPin = { stage: Math.max(0, Math.min(6, hintStage(s) + d)), turns: mine };
+  render();
+}
 async function requestParentReply() {
   const s = app.session;
   s.busy = true; s.err = '';
@@ -580,7 +586,68 @@ function viewCall() {
       <div class="convo">${transcriptHtml(s.transcript)}${tail}</div>
       ${s.parentEnded ? '' : (s.busy || s.err ? '' : micHtml(s))}
       <div class="row end" style="margin-top:12px"><button class="btn btn-end" data-act="endCall">📵 통화 종료</button></div>
-    </section>`;
+    </section>
+    ${hintHtml(s, c)}`;
+}
+
+/* ---------- 💡 예시 질문 (초보 상담자용 따라 읽기) ----------
+   단계는 내가 말한 횟수로 자동으로 넘어가고, ◀ ▶로 직접 바꿀 수 있다. */
+const HINT_SHORT = [
+  ['안녕하세요, 청소년전화 1388입니다. 무엇을 도와드릴까요?'],
+  ['네, 천천히 말씀해 주세요. 끝까지 들을게요.', '자녀분이 몇 학년이에요?', '언제부터 그런 모습이 보였어요?', '요즘 가장 걱정되는 모습이 어떤 거예요?', '그러니까 ○○ 때문에 많이 걱정되신다는 말씀이시죠?'],
+  ['오늘 통화로 가장 도움받고 싶으신 게 어떤 거예요?', '오늘은 ○○에 대해 먼저 이야기 나눠 보면 어떨까요?'],
+  ['많이 놀라셨겠어요.', '그동안 혼자 마음고생 많으셨겠어요.', '이렇게 전화 주신 것만으로도 자녀분께 큰 도움이 돼요.'],
+  [],
+  ['상담 전까지 집에서 해 보실 수 있는 걸 하나씩 말씀드릴게요.', '자녀분께는 이렇게 말해 보시면 어떨까요? "요즘 많이 힘들었구나. 엄마(아빠)가 들어 줄게."', '기다리시는 동안 걱정되는 일이 생기면 언제든 다시 전화 주세요.'],
+  ['오늘 ○○에 대해 이야기 나눴고, ○○를 해 보기로 했어요.', '오늘 통화는 어떠셨어요? 더 궁금하신 점 있으세요?', '걱정되는 일이 생기면 언제든 다시 연락 주세요. (보호자가 먼저 끊을 때까지 기다리기)']
+];
+function bestOption(list) {
+  return (list || []).reduce((b, o) => {
+    const sum = Object.values(o.s || {}).reduce((a, v) => a + v, 0);
+    return !b || sum > b.sum ? { o, sum } : b;
+  }, null);
+}
+function hintModel(c, stage) {
+  if (stage === 0) return [GREET_OPTIONS[0].text];
+  if (stage === 4) return [CONSENT_OPTIONS[0].text, HISTORY_OPTIONS[0].text];
+  const sc = c && c.scenes && c.scenes[stage];
+  if (!sc) return [];
+  if (sc.closing) return [sc.closing.text];
+  const b = bestOption(sc.options);
+  return b ? [b.o.text] : [];
+}
+function hintStage(s) {
+  const mine = s.transcript.filter(t => t.who === 'me').length;
+  if (s.hintPin) return Math.max(0, Math.min(6, s.hintPin.stage + mine - s.hintPin.turns));
+  return Math.min(6, mine);
+}
+/* 괄호 안 지시문은 흐리게 보여 준다 (읽지 않는 부분) */
+function hintText(t) { return esc(t).replace(/\(([^)]*)\)/g, '<span class="hint">($1)</span>'); }
+function hintHtml(s, c) {
+  if (s.parentEnded) return '';
+  if (!Store.settings().hints) {
+    return `<div class="row"><button class="btn-ghost" data-act="hintToggle">💡 예시 질문 보기</button></div>`;
+  }
+  const st = hintStage(s);
+  const model = hintModel(c, st);
+  const short = HINT_SHORT[st] || [];
+  const line = (t, i) => `<li><span>${hintText(t)}</span><button class="btn-ghost use" data-act="hintUse" data-t="${i}" aria-label="입력칸에 넣기">✍</button></li>`;
+  const all = model.concat(short.filter(t => !model.includes(t)));
+  s.hintLines = all;
+  return `<section class="card hints">
+    <div class="hint-head">
+      <b>💡 이렇게 말해 보세요</b>
+      <button class="btn-ghost" data-act="hintToggle">접기</button>
+    </div>
+    <div class="hint-nav">
+      <button class="btn-ghost" data-act="hintPrev" ${st === 0 ? 'disabled' : ''} aria-label="이전 단계">◀</button>
+      <span>${st + 1}/7 · <b>${esc(SCENE_META[st].title)}</b></span>
+      <button class="btn-ghost" data-act="hintNext" ${st === 6 ? 'disabled' : ''} aria-label="다음 단계">▶</button>
+    </div>
+    ${model.length ? `<p class="hint">모범 문장 (그대로 따라 읽어도 돼요)</p><ul class="hint-list model">${model.map((t, i) => line(t, i)).join('')}</ul>` : ''}
+    ${short.filter(t => !model.includes(t)).length ? `<p class="hint">짧게 물어보기 (○○는 내용에 맞게 바꿔 말하기)</p><ul class="hint-list">${short.filter(t => !model.includes(t)).map((t, i) => line(t, model.length + i)).join('')}</ul>` : ''}
+    <p class="hint">괄호 안은 읽지 않는 행동 안내예요. ✍를 누르면 입력칸에 넣어져요. 단계는 내가 말할 때마다 자동으로 넘어가요.</p>
+  </section>`;
 }
 
 function transcriptHtml(list, forceCaptions) {
@@ -889,6 +956,15 @@ const ACTIONS = {
   sendDraft: () => sendSaid(document.getElementById('draft').value),
   replay: el => { const t = app.session.transcript[Number(el.dataset.i)]; if (t) Speech.speak(t.text, Store.settings().rate); },
   retryReply: () => requestParentReply(),
+  hintToggle: () => { Store.saveSettings({ hints: !Store.settings().hints }); render(); },
+  hintPrev: () => hintMove(-1),
+  hintNext: () => hintMove(1),
+  hintUse: el => {
+    const s = app.session; const t = s && s.hintLines && s.hintLines[+el.dataset.t];
+    if (!t || s.busy || s.listening || s.parentEnded) return;
+    s.draft = t.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    render(); const box = document.getElementById('draft'); if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); }
+  },
   endCall: () => endCall(),
   retryEval: () => runEvaluation(),
   discard: () => { if (window.confirm('통화 내용을 저장하지 않고 처음 화면으로 갈까요?')) goHome(); },
