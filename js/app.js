@@ -623,12 +623,14 @@ function hintStage(s) {
 }
 /* 괄호 안 지시문은 흐리게 보여 준다 (읽지 않는 부분) */
 function hintText(t) { return esc(t).replace(/\(([^)]*)\)/g, '<span class="hint">($1)</span>'); }
-function hintHtml(s, c) {
+/* fixedStage: 대본 모드처럼 장면이 정해져 있을 때 (◀ ▶ 없이 그 장면만) */
+function hintHtml(s, c, fixedStage) {
   if (s.parentEnded) return '';
+  const fixed = fixedStage !== undefined;
   if (!Store.settings().hints) {
-    return `<div class="row"><button class="btn-ghost" data-act="hintToggle">💡 예시 질문 보기</button></div>`;
+    return `<div class="row"><button class="btn-ghost" data-act="hintToggle">💡 예시 ${fixed ? '답안' : '질문'} 보기</button></div>`;
   }
-  const st = hintStage(s);
+  const st = fixed ? fixedStage : hintStage(s);
   const model = hintModel(c, st);
   const short = HINT_SHORT[st] || [];
   const line = (t, i) => `<li><span>${hintText(t)}</span><button class="btn-ghost use" data-act="hintUse" data-t="${i}" aria-label="입력칸에 넣기">✍</button></li>`;
@@ -639,14 +641,14 @@ function hintHtml(s, c) {
       <b>💡 이렇게 말해 보세요</b>
       <button class="btn-ghost" data-act="hintToggle">접기</button>
     </div>
-    <div class="hint-nav">
+    ${fixed ? '' : `<div class="hint-nav">
       <button class="btn-ghost" data-act="hintPrev" ${st === 0 ? 'disabled' : ''} aria-label="이전 단계">◀</button>
       <span>${st + 1}/7 · <b>${esc(SCENE_META[st].title)}</b></span>
       <button class="btn-ghost" data-act="hintNext" ${st === 6 ? 'disabled' : ''} aria-label="다음 단계">▶</button>
-    </div>
+    </div>`}
     ${model.length ? `<p class="hint">모범 문장 (그대로 따라 읽어도 돼요)</p><ul class="hint-list model">${model.map((t, i) => line(t, i)).join('')}</ul>` : ''}
     ${short.filter(t => !model.includes(t)).length ? `<p class="hint">짧게 물어보기 (○○는 내용에 맞게 바꿔 말하기)</p><ul class="hint-list">${short.filter(t => !model.includes(t)).map((t, i) => line(t, model.length + i)).join('')}</ul>` : ''}
-    <p class="hint">괄호 안은 읽지 않는 행동 안내예요. ✍를 누르면 입력칸에 넣어져요. 단계는 내가 말할 때마다 자동으로 넘어가요.</p>
+    <p class="hint">괄호 안은 읽지 않는 행동 안내예요. ✍를 누르면 입력칸에 넣어져요.${fixed ? ' 익숙해지면 「접기」를 눌러 보지 않고 말해 보세요.' : ' 단계는 내가 말할 때마다 자동으로 넘어가요.'}</p>
   </section>`;
 }
 
@@ -697,7 +699,7 @@ function viewScript() {
 
   let action = '';
   if (s.phase === 'speak') {
-    action = `<p class="phase">① 먼저 <b>내 말로</b> 대답해 보세요. 보기는 말한 뒤에 나와요.</p>${micHtml(s)}`;
+    action = `<p class="phase">① 먼저 <b>내 말로</b> 대답해 보세요. 보기는 말한 뒤에 나와요.</p>${micHtml(s)}${hintHtml(s, c, st.sceneIdx)}`;
   } else if (s.phase === 'choose') {
     action = `<p class="phase">② 방금 한 말과 <b>가장 가까운 것</b>을 고르세요.</p>${choiceHtml(s, st, c)}`;
   } else {
