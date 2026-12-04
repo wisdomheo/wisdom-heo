@@ -225,3 +225,39 @@ footer { color: var(--muted); font-size: .78rem; text-align: center; margin-top:
 .hint-list li span { flex: 1; }
 .hint-list.model li { border-color: var(--call); background: var(--call-soft); }
 .hint-list .use { flex: none; min-height: 0; padding: 4px 10px; }
+
+/* Counseling Lab — sage & ivory */
+:root { --bg:#f5f5ee; --card:#fffefa; --ink:#263c32; --muted:#58685e; --line:#d9e2d8; --brand:#345b4b; --brand-soft:#e4ede4; --call:#386b50; --call-soft:#e2efe5; --danger:#a74945; --danger-soft:#f8e9e5; --info-soft:#e4ede4; --parent:#f2eee4; --parent-ink:#705a37; --radius:22px; }
+body { background: radial-gradient(ellipse at top,#e5eee4 0,transparent 480px),var(--bg); }
+.wrap { max-width:760px; padding-top:32px; }
+header.top { align-items:center; margin-bottom:24px; }
+header.top h1 { color:var(--brand); font-size:clamp(1.3rem,4vw,1.8rem); }
+header.top .sub { margin-top:7px; }
+.lab-kicker { display:block; font-size:.72rem; letter-spacing:.16em; font-weight:800; color:var(--brand); margin-bottom:8px; }
+.card { padding:24px; margin-bottom:16px; box-shadow:0 5px 22px rgba(38,60,50,.045); }
+.card h2 { color:var(--brand); }
+button { border-radius:13px; transition:background-color .15s,border-color .15s; }
+.btn:hover:not(:disabled),.btn.btn-call:hover:not(:disabled),.btn.btn-mic:hover:not(:disabled) { background:#284c3b; }
+.btn.btn-end:hover:not(:disabled) { background:#883b38; }
+.btn.btn-mic.on:hover:not(:disabled) { background:var(--danger); }
+.btn-ghost:hover:not(:disabled) { border-color:#8ba696; }
+:focus-visible { outline-color:#729780; }
+.seg { gap:12px; }
+.seg button { padding:20px 10px; border-radius:16px; }
+.seg button.on { box-shadow:inset 0 0 0 1px var(--brand); }
+.btn-call { margin-top:14px; }
+.bubble { padding:14px 17px; }
+.clockbar { background:var(--brand-soft); padding:9px 15px; border-radius:999px; display:table; }
+.interim,.quote { background:#f4f6f1; border-color:#b9cbbd; }
+.quote.model { background:var(--call-soft); }
+.hints { background:#faf8ef; border-color:#e3ddcc; }
+.coach-card { background:#e4ede4; border:1px solid #b9cdbd; margin:16px 0; box-shadow:none; }
+.coach-card .row { align-items:center; justify-content:space-between; color:var(--brand); }
+.coach-card .coach-copy { font-size:clamp(1.15rem,3vw,1.45rem); font-weight:700; line-height:1.65; color:#234537; }
+.coach-card .hint { margin:10px 0; }
+.coach-card .hint:last-child { font-size:.78rem; margin-bottom:0; }
+.mini-bar { height:8px; }
+.tabs button { border-radius:14px 14px 0 0; }
+.modal { border-radius:22px; }
+@media(max-width:520px){ .wrap {padding-top:20px;} .card {padding:18px 16px;} .seg button {padding:14px 6px;} }
+@media(prefers-reduced-motion:reduce){button{transition:none;}}
