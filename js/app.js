@@ -243,9 +243,9 @@ function coachHtml(s) {
   if (s.parentEnded) return '';
   const enabled = s.coachOn !== false;
   const first = !s.transcript.some(t => t.who === 'me');
-  return `<section class="card" style="border:2px solid #168477;margin:12px 0">
+  return `<section class="card coach-card">
     <div class="row"><b>✨ 실시간 AI 상담 코치</b><button class="btn-ghost" data-act="coachToggle">${enabled ? 'ON · 끄기' : 'OFF · 켜기'}</button></div>
-    ${enabled ? `<p class="hint">지금 이렇게 말해 보세요 · 모의훈련용</p><div style="font-size:1.25rem;font-weight:700;line-height:1.65">${esc(s.busy ? '보호자 응답을 기다리는 중…' : first ? '안녕하세요. 무엇을 도와드릴까요?' : s.coachBusy ? '추천 문장을 만드는 중…' : s.coach || s.coachError || '추천 문장을 기다리는 중…')}</div>${s.coachError && !s.busy ? '<button class="btn-ghost" data-act="coachRetry">다시 시도</button>' : ''}` : ''}
+    ${enabled ? `<p class="hint">지금 이렇게 말해 보세요 · 모의훈련용</p><div class="coach-copy">${esc(s.busy ? '보호자 응답을 기다리는 중…' : first ? '안녕하세요. 무엇을 도와드릴까요?' : s.coachBusy ? '추천 문장을 만드는 중…' : s.coach || s.coachError || '추천 문장을 기다리는 중…')}</div>${s.coachError && !s.busy ? '<button class="btn-ghost" data-act="coachRetry">다시 시도</button>' : ''}` : ''}
     <p class="hint">추천 문장은 참고용이며 실제 개인정보는 입력하지 마세요. 추가 AI 요청으로 사용량이 늘어날 수 있어요.</p></section>`;
 }
 function endCall() {
@@ -447,7 +447,7 @@ function viewHome() {
     </div>`).join('');
   return `
     <header class="top">
-      <div><h1>📞 보호자 전화상담 연습실</h1><p class="sub">대본 없이, 실제 전화처럼 내 말로 연습해요</p></div>
+      <div><span class="lab-kicker">COUNSELING LAB</span><h1>보호자 전화상담 연습실</h1><p class="sub">대본 없이, 실제 전화처럼 내 말로 연습해요</p></div>
       <button class="icon-btn" data-act="settings" aria-label="설정">⚙</button>
     </header>
     ${Store.ok ? '' : '<div class="notice warn">이 브라우저에서는 저장 기능을 쓸 수 없어 기록과 설정이 남지 않아요. 시크릿 모드라면 일반 창으로 열어 주세요.</div>'}
