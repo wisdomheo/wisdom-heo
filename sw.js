@@ -1,6 +1,6 @@
 /* 설치형 웹앱: 화면 파일을 휴대폰에 보관해 인터넷이 끊겨도 열리게 한다.
    AI 서버 요청은 보관하지 않는다. 파일을 고치면 VERSION 숫자를 올린다. */
-const VERSION = 'pcs-v7-sage-coach';   // v5: 대본 모드에도 예시 답안 표시
+const VERSION = 'pcs-v8-sage-theory';   // v5: 대본 모드에도 예시 답안 표시
 const FILES = [
   './', './index.html', './styles.css', './manifest.webmanifest',
   './js/data.js', './js/personas.js', './js/storage.js', './js/speech.js', './js/ai.js', './js/app.js',
