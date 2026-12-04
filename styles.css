@@ -261,3 +261,9 @@ button { border-radius:13px; transition:background-color .15s,border-color .15s;
 .modal { border-radius:22px; }
 @media(max-width:520px){ .wrap {padding-top:20px;} .card {padding:18px 16px;} .seg button {padding:14px 6px;} }
 @media(prefers-reduced-motion:reduce){button{transition:none;}}
+
+.coach-details { display:grid; gap:8px; margin:14px 0; padding:12px; background:#fffdf8; border-radius:12px; color:#345b4b; font-size:.9rem; line-height:1.55; }
+.coach-details > div { display:grid; grid-template-columns:76px 1fr; gap:8px; }
+.coach-details span { overflow-wrap:anywhere; }
+.coach-next { border-top:1px solid #b9cdbd; padding-top:14px; margin-top:14px; }
+.coach-next .coach-copy { margin-top:8px; font-size:1.1rem; }
