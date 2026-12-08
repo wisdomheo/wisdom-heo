@@ -483,14 +483,22 @@ function viewHome() {
       </div>
       ${st.mode === 'ai' && !Store.apiKey() ? '<p class="hint warn-text">AI 대화 모드는 API 키가 필요해요. ⚙설정에서 입력해 주세요.</p>' : ''}
     </section>
-    <section class="card center">
+    ${st.mode === 'script' ? `<section class="card">
+      <h2>📄 연습할 사례를 고르세요</h2>
+      <p class="hint">사례를 고르면 바로 전화벨이 울려요. 벨이 울리면 5초 안에 받아 주세요.</p>
+      <div class="case-list">${caseRows}</div>
+      <details class="pick">
+        <summary>어떤 사례가 나올지 모르게 연습하기</summary>
+        <div class="center" style="padding:8px 0"><button class="btn btn-call" data-act="random">📞 무작위 전화 받기</button></div>
+      </details>
+    </section>` : `<section class="card center">
       <button class="btn btn-call" data-act="random">📞 전화 받기</button>
       <p class="hint">어떤 전화가 올지 모릅니다. 벨이 울리면 5초 안에 받아 주세요.</p>
       <details class="pick">
         <summary>사례 골라서 연습</summary>
         <div class="case-list">${caseRows}</div>
       </details>
-    </section>
+    </section>`}
     <section class="card">
       <h2>📈 내 연습 기록</h2>
       ${recs.length ? `<ul class="plain">${recent}</ul>` : '<p class="hint">아직 기록이 없어요. 첫 전화를 받아 보세요!</p>'}
