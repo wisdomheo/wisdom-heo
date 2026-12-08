@@ -32,6 +32,10 @@ function reactionOf(c, sceneIdx, opt, kind) {
   if (sceneIdx === SCENE_INTAKE && opt.id === 'a') return kind === 'sub' ? c.scenes[SCENE_INTAKE].historyR : c.scenes[SCENE_INTAKE].consentR;
   return opt.r;
 }
+/* 대본 모드에서 상담 신청 확인 장면은 ① 동의 확인 ② 이전 상담 경험, 두 단계로 나눠서 한 번에 하나씩 묻는다 */
+function stepOpts(c, st) { return st.part === 'history' ? HISTORY_OPTIONS : optionsFor(c, st.sceneIdx); }
+function stepSubs(s, st) { return s.mode === 'focus' || st.part ? null : subOptionsFor(st.sceneIdx); }
+const PART_TITLE = { consent: '① 청소년 동의 확인', history: '② 이전 상담 경험 확인' };
 function sumScore(o) { return Object.values(o.s).reduce((a, b) => a + b, 0); }
 function bestOf(opts) { return opts.reduce((best, o) => (sumScore(o) > sumScore(best) ? o : best), opts[0]); }
 
@@ -105,7 +109,9 @@ function startPractice(caseId, random, mode) {
   const c = random ? CASES[Math.floor(Math.random() * CASES.length)] : caseById(caseId);
   const s = newSession(mode, c.id, random);
   if (mode === 'script') {
-    s.steps = SCENE_META.map((_, i) => ({ caseId: c.id, sceneIdx: i }));
+    s.steps = SCENE_META.flatMap((_, i) => i === SCENE_INTAKE
+      ? [{ caseId: c.id, sceneIdx: i, part: 'consent' }, { caseId: c.id, sceneIdx: i, part: 'history' }]
+      : [{ caseId: c.id, sceneIdx: i }]);
     prepareScript(s);
   }
   app.session = s;
@@ -303,9 +309,9 @@ function aiResult(s) {
 function prepareScript(s) {
   s.stepIdx = 0;
   s.answers = s.steps.map(() => ({ optId: null, subId: null, said: '' }));
-  s.orders = s.steps.map(st => shuffle(optionsFor(caseById(st.caseId), st.sceneIdx).map(o => o.id)));
+  s.orders = s.steps.map(st => shuffle(stepOpts(caseById(st.caseId), st).map(o => o.id)));
   s.subOrders = s.steps.map(st => {
-    const subs = s.mode === 'focus' ? null : subOptionsFor(st.sceneIdx);
+    const subs = stepSubs(s, st);
     return subs ? shuffle(subs.map(o => o.id)) : null;
   });
 }
@@ -321,7 +327,8 @@ function enterScene() {
   s.sceneStart[s.stepIdx] = s.transcript.length;     // 화면에는 지금 장면의 대화만 보여 준다
   if (s.mode === 'focus') s.transcript.push({ who: 'sys', text: `[${c.title}] ${c.goalContext}` });
   else if (st.sceneIdx === SCENE_GREET) s.transcript.push({ who: 'sys', text: `☎️ ${s.speedSec}초 만에 전화를 받았습니다. 첫인사를 말해 주세요.` });
-  const pl = parentLine(c, st.sceneIdx);
+  else if (st.part === 'history') s.transcript.push({ who: 'sys', text: '이어서 이전 상담 경험을 확인해 보세요.' });
+  const pl = st.part === 'history' ? null : parentLine(c, st.sceneIdx);
   if (pl) s.transcript.push({ who: 'parent', text: pl });
   render();
   window.scrollTo(0, document.body.scrollHeight);
@@ -349,9 +356,13 @@ function submitChoice() {
   if (s.subOrders[s.stepIdx] && !sub) { s.choiceErr = SUB_TEXT[st.sceneIdx].err; render(); return; }
   s.phase = 'reacted';
   s.choiceErr = '';
-  const o = optionsFor(c, st.sceneIdx).find(x => x.id === ans.optId);
-  const lines = [reactionOf(c, st.sceneIdx, o, 'main')];
-  s.transcript.push({ who: 'parent', text: lines[0] });
+  const o = stepOpts(c, st).find(x => x.id === ans.optId);
+  const lines = [];
+  if (st.part === 'history' && o.id === 'c') s.transcript.push({ who: 'sys', text: o.r });
+  else {
+    lines.push(reactionOf(c, st.sceneIdx, o, st.part === 'history' ? 'sub' : 'main'));
+    s.transcript.push({ who: 'parent', text: lines[0] });
+  }
   if (ans.subId) {
     const so = subOptionsFor(st.sceneIdx).find(x => x.id === ans.subId);
     if (st.sceneIdx === SCENE_INTAKE && so.id !== 'c') {
@@ -379,7 +390,7 @@ function finishScript() {
   s.steps.forEach((st, i) => {
     const c = caseById(st.caseId);
     const ans = s.answers[i];
-    const got = Object.assign({}, optionsFor(c, st.sceneIdx).find(o => o.id === ans.optId).s);
+    const got = Object.assign({}, stepOpts(c, st).find(o => o.id === ans.optId).s);
     if (s.mode === 'script' && st.sceneIdx === SCENE_GREET) got.speed = speedScore(s.speedSec);
     if (ans.subId) Object.assign(got, subOptionsFor(st.sceneIdx).find(o => o.id === ans.subId).s);
     sceneScores.push(got);
@@ -596,7 +607,7 @@ function viewRing() {
 function practiceHead(s, c) {
   const title = s.mode === 'focus' ? '🎯 상담목표설정 집중 연습' : (s.random && app.screen === 'ring' ? '전화가 왔어요' : esc(c.title));
   const sub = s.mode === 'focus' ? `사례 ${s.stepIdx + 1} / ${s.steps.length}`
-    : `${MODE_LABEL[s.mode]} 모드${s.mode === 'script' && app.screen === 'script' ? ` · 장면 ${s.stepIdx + 1} / ${s.steps.length}` : ''}${app.screen === 'ring' || s.random ? '' : ' · ' + esc(c.who)}`;
+    : `${MODE_LABEL[s.mode]} 모드${s.mode === 'script' && app.screen === 'script' ? ` · 단계 ${s.stepIdx + 1} / ${s.steps.length}` : ''}${app.screen === 'ring' || s.random ? '' : ' · ' + esc(c.who)}`;
   return `
     <header class="top">
       <div><h1>${title}</h1><p class="sub">${sub}</p></div>
@@ -627,27 +638,92 @@ function viewCall() {
     ${hintHtml(s, c)}`;
 }
 
-/* ---------- 💡 예시 질문 (초보 상담자용 따라 읽기) ----------
-   단계는 내가 말한 횟수로 자동으로 넘어가고, ◀ ▶로 직접 바꿀 수 있다. */
-const HINT_SHORT = [
-  ['안녕하세요, 청소년전화 1388입니다. 무엇을 도와드릴까요?'],
-  ['네, 천천히 말씀해 주세요. 끝까지 들을게요.', '자녀분이 몇 학년이에요?', '언제부터 그런 모습이 보였어요?', '요즘 가장 걱정되는 모습이 어떤 거예요?', '그러니까 ○○ 때문에 많이 걱정되신다는 말씀이시죠?'],
-  ['오늘 통화로 가장 도움받고 싶으신 게 어떤 거예요?', '오늘은 ○○에 대해 먼저 이야기 나눠 보면 어떨까요?'],
-  ['많이 놀라셨겠어요.', '그동안 혼자 마음고생 많으셨겠어요.', '이렇게 전화 주신 것만으로도 자녀분께 큰 도움이 돼요.'],
-  [],
-  ['상담 전까지 집에서 해 보실 수 있는 걸 하나씩 말씀드릴게요.', '자녀분께는 이렇게 말해 보시면 어떨까요? "요즘 많이 힘들었구나. 엄마(아빠)가 들어 줄게."', '기다리시는 동안 걱정되는 일이 생기면 언제든 다시 전화 주세요.'],
-  ['오늘 ○○에 대해 이야기 나눴고, ○○를 해 보기로 했어요.', '오늘 통화는 어떠셨어요? 더 궁금하신 점 있으세요?', '걱정되는 일이 생기면 언제든 다시 연락 주세요. (보호자가 먼저 끊을 때까지 기다리기)']
-];
+/* ---------- 💡 예시 문장 (초보 상담자용 따라 읽기) ----------
+   한 문장에 질문은 하나만 넣는다. 주제 버튼을 누르면 그 주제의 예시가 나온다.
+   키: 장면 번호(0~6) 또는 상담 신청 확인을 나눈 'consent'·'history'.
+   AI 대화에서는 단계가 내가 말한 횟수로 자동으로 넘어가고, ◀ ▶로 바꿀 수 있다. */
+const HINT_TOPICS = {
+  0: { all: [['첫인사', ['안녕하세요, 청소년전화 1388입니다. 무엇을 도와드릴까요?']]] },
+  1: {
+    c1: [['요약하기', ['3주 전부터 아드님이 학교에 가지 않고, 아침마다 배가 아프다고 해서 많이 걱정되시는군요.']],
+         ['계기 묻기', ['혹시 3주 전쯤 학교나 친구 관계에서 달라진 일이 있었는지 아세요?']],
+         ['요즘 생활', ['요즘 아드님은 하루를 주로 어떻게 보내고 있나요?']]],
+    c2: [['요약하기', ['따님이 새벽까지 휴대폰을 쓰고, 어제는 그 문제로 크게 부딪히셨군요.']],
+         ['시작 시기', ['이렇게 사용 시간이 늘어난 건 언제쯤부터였나요?']],
+         ['요즘 관계', ['요즘 따님과는 하루에 이야기를 얼마나 나누세요?']]],
+    c3: [['요약하기', ['아드님이 말이 줄고, 교복이 찢어져 오고, 대화방 알림에 놀라는 모습을 보셔서 걱정이 크시군요.']],
+         ['시작 시기', ['이런 변화는 언제쯤부터 보이셨어요?']],
+         ['피해 징후', ['혹시 다치거나 물건이 없어진 적도 있었나요?']]],
+    c4: [['감정 읽기', ['오늘 아침 따님 팔에서 상처를 여러 개 보시고 많이 놀라셨겠어요.']],
+         ['자살 생각 확인', ['혹시 요즘 따님이 "죽고 싶다"거나 "사라지고 싶다"는 말을 한 적이 있었나요?']],
+         ['상처 확인', ['상처는 오래된 것과 새로 생긴 것이 섞여 있었나요?']]],
+    all: [['끝까지 듣기', ['(보호자 말이 끝날 때까지 기다린 뒤) 네, 그러셨군요. 조금 더 말씀해 주시겠어요?']]]
+  },
+  2: { all: [['보호자 바람 묻기', ['오늘 통화로 가장 도움받고 싶으신 게 어떤 거예요?']],
+             ['걱정 정리하기', ['말씀하신 걱정 중에 지금 가장 마음이 쓰이는 건 어떤 거예요?']]] },
+  3: {
+    c1: [['감정 반영', ['아드님 걱정에 남편분 말씀까지 겹쳐서, 혹시 내 탓은 아닐까 하는 마음에 밤잠까지 설치셨군요.']],
+         ['노력 인정', ['그동안 혼자 얼마나 마음을 졸이셨을지 짐작이 돼요. 이렇게 전화 주신 것도 아드님을 위한 큰 걸음이에요.']]],
+    c2: [['감정 반영', ['따님을 위해서 한 일인데 원수처럼 대하니 화도 나시고, 많이 서운하셨겠어요.']],
+         ['마음 알아주기', ['그만큼 따님과 잘 지내고 싶은 마음이 크신 것 같아요.']]],
+    c3: [['감정 반영', ['아드님이 혼자 힘들었을까 봐 마음이 많이 아프시군요.']],
+         ['노력 인정', ['바쁘신 중에도 작은 변화를 알아채고 바로 전화 주신 것 자체가 아드님을 잘 살피고 계셨다는 뜻이에요.']]],
+    c4: [['감정 반영', ['따님 상처를 보고 얼마나 놀라고 무서우셨을지… 잘못될까 봐 걱정되는 마음이 크시겠어요.']],
+         ['노력 인정', ['어머님이 상처를 알아차리고 바로 도움을 구하신 건 따님을 지키는 아주 중요한 첫걸음이에요.']]],
+    all: [['짧게 공감', ['많이 속상하셨겠어요.', '그동안 혼자 마음고생 많으셨겠어요.']]]
+  },
+  consent: { all: [['동의가 아직이면', ['아직이시라면, 자녀분께 "너를 돕고 싶어서 그래"라고 이유를 먼저 말해 보시면 어떨까요?']]] },
+  history: { all: [['경험이 있다고 하면', ['말씀해 주셔서 감사해요. 배정될 상담 선생님께도 꼭 전해 드릴게요.']]] },
+  5: {
+    c1: [['일정 안내', ['지금 신청하시면 담당 상담자 배정까지 2주 정도 걸릴 수 있어요.']],
+         ['편한 대화', ['학교 얘기로 다그치기보다 식사나 좋아하는 것처럼 편한 대화를 하루 한 번이라도 시도해 주세요.']],
+         ['생활 리듬', ['자고 일어나는 시간만큼은 함께 지키도록 도와주세요.']],
+         ['학교와 소통', ['담임 선생님께 상담을 신청했다고 알리고, 친구 관계에서 있었던 일을 여쭤봐 주세요.']],
+         ['위급할 때', ['혹시 아드님이 자신을 해치려는 말을 하면 바로 센터로 연락 주세요.']]],
+    c2: [['일정 안내', ['신청하시면 상담자 배정까지 2주 정도 걸릴 수 있어요.']],
+         ['관심 먼저', ['휴대폰을 갑자기 빼앗기보다, 따님이 덜 예민할 때 "요즘 뭐가 제일 재밌어?"처럼 관심을 먼저 보여 주세요.']],
+         ['규칙 정하기', ['"밤 12시 이후엔 거실에 두기"처럼 한두 가지 규칙을 따님과 함께 정해 보세요.']],
+         ['부모 일관성', ['부모님 두 분이 같은 규칙을 말씀하시는 것도 중요해요.']],
+         ['다시 연락', ['갈등이 심해지면 언제든 다시 연락 주세요.']]],
+    c3: [['일정 안내', ['신청하시면 상담자 배정까지 2주 정도 걸릴 수 있어요.']],
+         ['아이에게 할 말', ['캐묻기보다 "요즘 힘들어 보여서 엄마가 걱정돼. 언제든 얘기해도 돼"라고 먼저 말해 주세요.']],
+         ['기록하기', ['다친 곳, 없어진 물건, 대화방 내용처럼 눈에 띄는 일은 날짜와 함께 적어 두세요.']],
+         ['학교와 소통', ['담임 선생님께는 학교생활에서 달라진 점이 있는지 여쭤봐 주세요.']],
+         ['위급할 때', ['아드님이 크게 다쳤거나 학교 가기를 무서워하면 배정 전이라도 바로 센터로 연락 주세요.']]],
+    c4: [['아이에게 할 말', ['혼내거나 "왜 그랬어"라고 캐묻기보다 "많이 힘들었구나. 엄마가 옆에 있을게"라고 차분하게 말해 주세요.']],
+         ['안전 정리', ['집에 있는 칼이나 약처럼 위험할 수 있는 물건은 눈에 띄지 않게 정리해 주세요.']],
+         ['빠른 연결', ['오늘 통화 내용은 제가 바로 팀장님께 보고해서, 상담을 더 빨리 시작할 수 있는지 확인하고 다시 연락드릴게요.']],
+         ['위급할 때', ['따님이 죽고 싶다는 말을 하거나 다시 다치면 112나 119, 또는 24시간 자살예방상담전화 109로 바로 연락해 주세요.']]]
+  },
+  6: {
+    c1: [['요약하기', ['오늘 아드님의 등교 문제와 어머님의 마음고생에 대해 이야기 나눴고, 편한 대화, 생활 리듬 지키기, 담임 선생님과 소통하기를 해 보기로 했어요.']]],
+    c2: [['요약하기', ['오늘 따님의 휴대폰 사용과 아버님의 서운한 마음에 대해 이야기 나눴고, 관심 먼저 보여 주기와 규칙 함께 정하기를 해 보기로 했어요.']]],
+    c3: [['요약하기', ['오늘 아드님의 변화와 어머님의 걱정에 대해 이야기 나눴고, 먼저 말 건네기, 있었던 일 기록하기, 담임 선생님께 여쭤보기를 해 보기로 했어요.']]],
+    c4: [['요약하기', ['오늘 따님의 상처와 어머님의 놀란 마음에 대해 이야기 나눴고, 차분하게 다가가기, 위험한 물건 정리하기, 위급할 때 연락하기를 함께 확인했어요.']]],
+    all: [['소감 묻기', ['오늘 통화는 어떠셨어요?']],
+          ['추후 연락', ['배정 전이라도 걱정되는 일이 생기면 언제든 다시 연락 주세요.']],
+          ['끊는 순서', ['(보호자가 먼저 전화를 끊을 때까지 기다리기)']]]
+  }
+};
+function hintTopics(c, key) {
+  const keys = key === SCENE_INTAKE ? ['consent', 'history'] : [key];
+  return keys.flatMap(k => {
+    const t = HINT_TOPICS[k] || {};
+    return ((c && t[c.id]) || []).concat(t.all || []);
+  });
+}
 function bestOption(list) {
   return (list || []).reduce((b, o) => {
     const sum = Object.values(o.s || {}).reduce((a, v) => a + v, 0);
     return !b || sum > b.sum ? { o, sum } : b;
   }, null);
 }
-function hintModel(c, stage) {
-  if (stage === 0) return [GREET_OPTIONS[0].text];
-  if (stage === 4) return [CONSENT_OPTIONS[0].text, HISTORY_OPTIONS[0].text];
-  const sc = c && c.scenes && c.scenes[stage];
+function hintModel(c, key) {
+  if (key === 'consent') return [CONSENT_OPTIONS[0].text];
+  if (key === 'history') return [HISTORY_OPTIONS[0].text];
+  if (key === SCENE_GREET) return [GREET_OPTIONS[0].text];
+  if (key === SCENE_INTAKE) return [CONSENT_OPTIONS[0].text, HISTORY_OPTIONS[0].text];
+  const sc = c && c.scenes && c.scenes[key];
   if (!sc) return [];
   if (sc.closing) return [sc.closing.text];
   const b = bestOption(sc.options);
@@ -660,32 +736,39 @@ function hintStage(s) {
 }
 /* 괄호 안 지시문은 흐리게 보여 준다 (읽지 않는 부분) */
 function hintText(t) { return esc(t).replace(/\(([^)]*)\)/g, '<span class="hint">($1)</span>'); }
-/* fixedStage: 대본 모드처럼 장면이 정해져 있을 때 (◀ ▶ 없이 그 장면만) */
-function hintHtml(s, c, fixedStage) {
+/* fixedKey: 대본 모드처럼 장면이 정해져 있을 때 (◀ ▶ 없이 그 장면만) */
+function hintHtml(s, c, fixedKey) {
   if (s.parentEnded) return '';
-  const fixed = fixedStage !== undefined;
+  const fixed = fixedKey !== undefined;
   if (!Store.settings().hints) {
-    return `<div class="row"><button class="btn-ghost" data-act="hintToggle">💡 예시 ${fixed ? '답안' : '질문'} 보기</button></div>`;
+    return `<div class="row"><button class="btn-ghost" data-act="hintToggle">💡 예시 ${fixed ? '답안' : '문장'} 보기</button></div>`;
   }
-  const st = fixed ? fixedStage : hintStage(s);
-  const model = hintModel(c, st);
-  const short = HINT_SHORT[st] || [];
-  const line = (t, i) => `<li><span>${hintText(t)}</span><button class="btn-ghost use" data-act="hintUse" data-t="${i}" aria-label="입력칸에 넣기">✍</button></li>`;
-  const all = model.concat(short.filter(t => !model.includes(t)));
-  s.hintLines = all;
+  const key = fixed ? fixedKey : hintStage(s);
+  const stage = typeof key === 'number' ? key : SCENE_INTAKE;
+  const model = hintModel(c, key);
+  const topics = hintTopics(c, key);
+  const tabs = [['⭐ 모범 답안', model]].concat(topics).filter(t => t[1].length);
+  if (!s.hintSel || s.hintSel.key !== key || s.hintSel.i >= tabs.length) s.hintSel = { key, i: 0 };
+  const sel = tabs[s.hintSel.i] || tabs[0];
+  const lines = sel ? sel[1] : [];
+  s.hintLines = lines;
+  const usable = t => t.replace(/\([^)]*\)/g, '').trim();
+  const line = (t, i) => `<li><span>${hintText(t)}</span>${usable(t) ? `<button class="btn-ghost use" data-act="hintUse" data-t="${i}" aria-label="입력칸에 넣기">✍</button>` : ''}</li>`;
+  const chip = (t, i) => `<button class="btn-ghost" data-act="hintTopic" data-i="${i}" aria-pressed="${i === s.hintSel.i}"
+      style="min-height:0;padding:6px 12px;border-radius:999px;font-size:.92em;${i === s.hintSel.i ? 'background:var(--brand);color:#fff;border-color:var(--brand);' : ''}">${esc(t[0])}</button>`;
   return `<section class="card hints">
     <div class="hint-head">
       <b>💡 이렇게 말해 보세요</b>
       <button class="btn-ghost" data-act="hintToggle">접기</button>
     </div>
     ${fixed ? '' : `<div class="hint-nav">
-      <button class="btn-ghost" data-act="hintPrev" ${st === 0 ? 'disabled' : ''} aria-label="이전 단계">◀</button>
-      <span>${st + 1}/7 · <b>${esc(SCENE_META[st].title)}</b></span>
-      <button class="btn-ghost" data-act="hintNext" ${st === 6 ? 'disabled' : ''} aria-label="다음 단계">▶</button>
+      <button class="btn-ghost" data-act="hintPrev" ${stage === 0 ? 'disabled' : ''} aria-label="이전 단계">◀</button>
+      <span>${stage + 1}/7 · <b>${esc(SCENE_META[stage].title)}</b></span>
+      <button class="btn-ghost" data-act="hintNext" ${stage === 6 ? 'disabled' : ''} aria-label="다음 단계">▶</button>
     </div>`}
-    ${model.length ? `<p class="hint">모범 문장 (그대로 따라 읽어도 돼요)</p><ul class="hint-list model">${model.map((t, i) => line(t, i)).join('')}</ul>` : ''}
-    ${short.filter(t => !model.includes(t)).length ? `<p class="hint">짧게 물어보기 (○○는 내용에 맞게 바꿔 말하기)</p><ul class="hint-list">${short.filter(t => !model.includes(t)).map((t, i) => line(t, model.length + i)).join('')}</ul>` : ''}
-    <p class="hint">괄호 안은 읽지 않는 행동 안내예요. ✍를 누르면 입력칸에 넣어져요.${fixed ? ' 익숙해지면 「접기」를 눌러 보지 않고 말해 보세요.' : ' 단계는 내가 말할 때마다 자동으로 넘어가요.'}</p>
+    ${tabs.length > 1 ? `<p class="hint">주제를 골라 보세요</p><div style="display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px">${tabs.map(chip).join('')}</div>` : ''}
+    <ul class="hint-list${s.hintSel.i === 0 ? ' model' : ''}">${lines.map(line).join('')}</ul>
+    <p class="hint">${s.hintSel.i === 0 ? '모범 답안은 그대로 따라 읽어도 돼요. ' : ''}괄호 안은 읽지 않는 행동 안내예요. ✍를 누르면 입력칸에 넣어져요.${fixed ? ' 익숙해지면 「접기」를 눌러 보지 않고 말해 보세요.' : ' 단계는 내가 말할 때마다 자동으로 넘어가요.'}</p>
   </section>`;
 }
 
@@ -736,7 +819,7 @@ function viewScript() {
 
   let action = '';
   if (s.phase === 'speak') {
-    action = `<p class="phase">① 먼저 <b>내 말로</b> 대답해 보세요. 보기는 말한 뒤에 나와요.</p>${micHtml(s)}${hintHtml(s, c, st.sceneIdx)}`;
+    action = `<p class="phase">① 먼저 <b>내 말로</b> 대답해 보세요. 보기는 말한 뒤에 나와요.</p>${micHtml(s)}${hintHtml(s, c, st.part || st.sceneIdx)}`;
   } else if (s.phase === 'choose') {
     action = `<p class="phase">② 방금 한 말과 <b>가장 가까운 것</b>을 고르세요.</p>${choiceHtml(s, st, c)}`;
   } else {
@@ -744,7 +827,7 @@ function viewScript() {
   }
   return `${head}
     <section class="card">
-      <h2 class="scene-title">${s.mode === 'focus' ? `${esc(c.title)} · 상담 주제 정하기` : `장면 ${st.sceneIdx + 1}. ${esc(meta.title)}`}</h2>
+      <h2 class="scene-title">${s.mode === 'focus' ? `${esc(c.title)} · 상담 주제 정하기` : `장면 ${st.sceneIdx + 1}. ${esc(meta.title)}${st.part ? ' ' + PART_TITLE[st.part] : ''}`}</h2>
       ${showCase && s.mode !== 'focus' && st.sceneIdx === SCENE_GREET ? `<p class="hint">${esc(c.intro)}</p>` : ''}
       <div class="convo">${transcriptHtml(sceneTranscript(s))}</div>
       ${action}
@@ -756,7 +839,7 @@ function sceneTranscript(s) {
   return s.transcript.slice(idx || 0);
 }
 function choiceHtml(s, st, c) {
-  const opts = optionsFor(c, st.sceneIdx);
+  const opts = stepOpts(c, st);
   const ans = s.answers[s.stepIdx];
   const main = s.orders[s.stepIdx].map((id, i) => {
     const o = opts.find(x => x.id === id);
@@ -771,7 +854,7 @@ function choiceHtml(s, st, c) {
     }).join('') + '</fieldset>';
   }
   return `<form id="choiceForm" onsubmit="return false">
-    <fieldset><legend>${SUB_TEXT[st.sceneIdx] ? esc(SUB_TEXT[st.sceneIdx].main) : '가장 가까운 응답'}</legend>${main}</fieldset>
+    <fieldset><legend>${st.part ? esc(SUB_TEXT[SCENE_INTAKE][st.part === 'history' ? 'sub' : 'main']) : SUB_TEXT[st.sceneIdx] ? esc(SUB_TEXT[st.sceneIdx].main) : '가장 가까운 응답'}</legend>${main}</fieldset>
     ${sub}
     ${s.choiceErr ? `<p class="err" role="alert">${esc(s.choiceErr)}</p>` : ''}
     <div class="row end"><button class="btn" data-act="submitChoice">선택 완료</button></div>
@@ -919,19 +1002,20 @@ function scriptFeedbackPanel(s) {
     const meta = SCENE_META[st.sceneIdx];
     const ans = s.answers[i];
     const got = s.result.sceneScores[i];
-    const opts = optionsFor(c, st.sceneIdx);
+    const opts = stepOpts(c, st);
     const chosen = opts.find(o => o.id === ans.optId);
-    const subs = subOptionsFor(st.sceneIdx);
-    const chosenSub = ans.subId ? subs.find(o => o.id === ans.subId) : null;
+    const subs = stepSubs(s, st);
+    const chosenSub = ans.subId && subs ? subs.find(o => o.id === ans.subId) : null;
     const best = bestOf(opts);
-    const bestSub = st.sceneIdx === SCENE_INTAKE && s.mode !== 'focus' ? bestOf(subs) : null;
+    const bestSub = null;
     const rk = Object.keys(got).filter(k => RUBRIC.some(r => r.key === k));
     const pts = meta.intake ? '평가지표 외' : `${rk.reduce((a, k) => a + got[k], 0)} / ${rk.reduce((a, k) => a + RUBRIC.find(r => r.key === k).max, 0)}점`;
     const crit = RUBRIC.filter(r => r.key in got).map(r => `<div>· <b>${esc(r.name)} ${got[r.key]}/${r.max}</b> — ${esc(r.levels[got[r.key]])}</div>`)
       .concat(INTAKE_CHECKS.filter(r => r.key in got).map(r => `<div>· <b>${esc(r.name)} ${MARK[got[r.key]]}</b> — ${esc(r.levels[got[r.key]])}</div>`)).join('');
-    const hints = (KEYWORD_HINTS[st.sceneIdx] || []).map(h => `<li>${h.re.test(ans.said) ? '✅' : '⬜'} ${esc(h.label)}</li>`).join('');
+    const kw = KEYWORD_HINTS[st.sceneIdx] || [];
+    const hints = (st.part === 'consent' ? kw.slice(0, 1) : st.part === 'history' ? kw.slice(1) : kw).map(h => `<li>${h.re.test(ans.said) ? '✅' : '⬜'} ${esc(h.label)}</li>`).join('');
     return `<div class="fb-scene">
-      <h3><span>${s.mode === 'focus' ? esc(c.title) + ' · 상담 주제 정하기' : `장면 ${st.sceneIdx + 1}. ${esc(meta.title)}`}</span><span class="pts">${pts}</span></h3>
+      <h3><span>${s.mode === 'focus' ? esc(c.title) + ' · 상담 주제 정하기' : `장면 ${st.sceneIdx + 1}. ${esc(meta.title)}${st.part ? ' ' + PART_TITLE[st.part] : ''}`}</span><span class="pts">${pts}</span></h3>
       <div class="fb-label">내가 실제로 한 말</div><div class="quote">${esc(ans.said)}</div>
       ${hints ? `<div class="fb-label">핵심 단어 확인 <span class="hint">(참고용 · 음성 인식 결과 기준)</span></div><ul class="checks">${hints}</ul>` : ''}
       <div class="fb-label">내가 고른 가장 가까운 응답</div><div class="quote">${esc(chosen.text)}${chosenSub ? '<br>' + esc(chosenSub.text) : ''}</div>
@@ -998,12 +1082,15 @@ const ACTIONS = {
   coachToggle: () => { const s = app.session; s.coachOn = s.coachOn === false; s.coachToken = (s.coachToken || 0) + 1; s.coachBusy = false; if (s.coachOn && !s.busy && !s.parentEnded && s.transcript.some(t => t.who === 'parent')) requestCoach(s); else render(); },
   coachRetry: () => requestCoach(app.session),
   hintToggle: () => { Store.saveSettings({ hints: !Store.settings().hints }); render(); },
+  hintTopic: el => { const s = app.session; if (s && s.hintSel) { s.hintSel.i = +el.dataset.i; render(); } },
   hintPrev: () => hintMove(-1),
   hintNext: () => hintMove(1),
   hintUse: el => {
     const s = app.session; const t = s && s.hintLines && s.hintLines[+el.dataset.t];
     if (!t || s.busy || s.listening || s.parentEnded) return;
-    s.draft = t.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    const clean = t.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return;
+    s.draft = clean;
     render(); const box = document.getElementById('draft'); if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); }
   },
   endCall: () => endCall(),
